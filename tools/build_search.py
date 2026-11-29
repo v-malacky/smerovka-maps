@@ -21,7 +21,10 @@ import osmium
 
 KIND_PLACE, KIND_STREET, KIND_POI = 0, 1, 2
 PLACE_WEIGHT = {"city": 8.0, "town": 3.0, "village": 1.0, "suburb": 0.6, "hamlet": 0.4}
-PLACE_RANK = {"city": 100, "town": 80, "village": 60, "suburb": 50, "hamlet": 40, "locality": 20, "isolated_dwelling": 10}
+PLACE_RANK = {"city": 100, "town": 80, "village": 60, "suburb": 50, "borough": 50, "quarter": 45, "hamlet": 40,
+              "neighbourhood": 35, "square": 30, "locality": 20, "farm": 12, "allotments": 12, "isolated_dwelling": 10}
+# menšie časti (štvrť, osada, lokalita) dostanú ako "mesto" najbližšiu obec – "Harmónia Modra"
+MAJOR_PLACES = {"city", "town", "village"}
 
 POI_AMENITY = {
     "fuel": "Čerpacia stanica", "charging_station": "Nabíjacia stanica", "parking": "Parkovisko",
@@ -39,7 +42,46 @@ POI_TOURISM = {
     "zoo": "ZOO", "theme_park": "Zábavný park", "information": None,
 }
 POI_LEISURE = {"park": "Park", "sports_centre": "Športové centrum", "water_park": "Aquapark", "stadium": "Štadión",
-               "swimming_pool": "Kúpalisko", "golf_course": "Golf"}
+               "swimming_pool": "Kúpalisko", "golf_course": "Golf", "fitness_centre": "Fitness", "ice_rink": "Zimný štadión",
+               "sports_hall": "Športová hala", "nature_reserve": "Prírodná rezervácia", "marina": "Prístav",
+               "pitch": "Ihrisko", "horse_riding": "Jazdecký areál", "dog_park": "Psí park", "beach_resort": "Kúpalisko"}
+# ďalšie pomenované miesta, kam sa dá ísť (aby sa našli aj jaskyne, chaty, rázcestia, kaštiele, úrady, firmy…)
+POI_AMENITY_MORE = {
+    "fire_station": "Hasiči", "community_centre": "Kultúrny dom", "funeral_hall": "Dom smútku",
+    "social_facility": "Sociálne zariadenie", "ice_cream": "Zmrzlina", "bicycle_rental": "Požičovňa bicyklov",
+    "parcel_locker": "Výdajný box", "shelter": "Prístrešok", "courthouse": "Súd", "embassy": "Veľvyslanectvo",
+    "nightclub": "Klub", "arts_centre": "Kultúrne centrum", "college": "Škola", "grave_yard": "Cintorín",
+    "ferry_terminal": "Prístav", "driving_school": "Autoškola", "prison": "Väznica", "events_venue": "Spoločenská sála",
+    "conference_centre": "Kongresové centrum", "exhibition_centre": "Výstavisko", "music_school": "Škola",
+    "language_school": "Škola", "childcare": "Škôlka", "nursing_home": "Domov dôchodcov", "casino": "Kasíno",
+    "vehicle_inspection": "STK", "biergarten": "Krčma", "food_court": "Reštaurácia", "boat_rental": "Požičovňa lodí",
+    "car_sharing": "Zdieľané autá", "bicycle_repair_station": None, "townhall": "Obecný úrad",
+}
+POI_TOURISM_MORE = {"chalet": "Chata", "alpine_hut": "Chata", "wilderness_hut": "Útulňa", "picnic_site": "Táborisko",
+                    "gallery": "Galéria", "aquarium": "Akvárium", "caravan_site": "Kemping", "resort": "Rezort",
+                    "artwork": "Umelecké dielo"}
+POI_NATURAL = {"cave_entrance": "Jaskyňa", "valley": "Dolina", "saddle": "Sedlo", "spring": "Prameň", "water": "Vodná plocha",
+               "rock": "Skala", "cliff": "Skala", "ridge": "Hrebeň", "waterfall": "Vodopád", "volcano": "Vrchol",
+               "hill": "Vrchol", "gorge": "Dolina", "arch": "Skala", "tree": "Pamätný strom", "bay": "Záliv",
+               "beach": "Pláž", "wetland": "Mokraď", "glacier": None, "wood": "Les", "heath": None, "scrub": None}
+POI_HISTORIC = {"manor": "Kaštieľ", "monument": "Pamätník", "memorial": "Pamätník", "monastery": "Kláštor",
+                "church": "Kostol", "fort": "Pevnosť", "city_gate": "Brána", "tower": "Veža", "archaeological_site": "Archeologické nálezisko",
+                "mine": "Baňa", "mine_shaft": "Baňa", "building": "Historická budova", "palace": "Palác", "tomb": "Hrobka",
+                "battlefield": "Bojisko", "aqueduct": None, "wayside_shrine": None, "wayside_cross": None, "boundary_stone": None}
+POI_LANDUSE = {"industrial": "Areál", "commercial": "Areál", "retail": "Areál", "cemetery": "Cintorín",
+               "residential": "Lokalita", "military": "Vojenský areál", "farmyard": "Farma", "allotments": "Záhradkárska osada",
+               "recreation_ground": "Rekreačný areál", "winter_sports": "Lyžiarske stredisko", "quarry": "Lom",
+               "vineyard": "Vinica", "orchard": None, "meadow": None, "forest": None, "farmland": None}
+POI_MAN_MADE = {"works": "Závod", "lighthouse": "Maják", "observatory": "Hvezdáreň", "windmill": "Veterný mlyn",
+                "watermill": "Vodný mlyn", "tower": None, "water_well": "Studňa", "adit": "Štôlňa",
+                "forester's_lodge": "Horáreň", "dam": "Priehrada", "bridge": "Most"}
+POI_RAILWAY_MORE = {"halt": "Železničná zastávka", "stop": "Železničná zastávka", "tram_stop": "Zastávka električky"}
+# prírodné ciele – pred rovnomenným hotelom či parkoviskom ("Rysy" = štít)
+LANDMARK_POI = {"Vrchol", "Vodopád", "Dolina", "Sedlo", "Vyhliadka", "Chata", "Útulňa"}
+# menej dôležité (veľa podobných – rázcestia, zastávky, pamätníky…) – nižšie vo výsledkoch
+MINOR_POI = {"Rázcestie", "Zastávka", "Požičovňa bicyklov", "Zastávka električky", "Pamätník", "Budova", "Prístrešok", "Výdajný box",
+             "Umelecké dielo", "Pamätný strom", "Skala", "Prameň", "Studňa", "Štôlňa", "Ihrisko", "Lokalita",
+             "Les", "Mokraď", "Vinica", "Areál", "Kancelária", "Služby", "Táborisko", "Dom smútku"}
 POI_OTHER = {
     ("railway", "station"): "Železničná stanica", ("aeroway", "aerodrome"): "Letisko",
     ("historic", "castle"): "Hrad", ("historic", "ruins"): "Zrúcanina", ("natural", "peak"): "Vrchol",
@@ -49,7 +91,8 @@ POI_OTHER = {
 }
 
 MAJOR_POI = {"Nákupné centrum", "Nemocnica", "Letisko", "Železničná stanica", "Autobusová stanica", "Univerzita",
-             "ZOO", "Aquapark", "Štadión", "Hrad", "Hraničný priechod", "Zábavný park"}
+             "ZOO", "Aquapark", "Štadión", "Hrad", "Hraničný priechod", "Zábavný park", "Jaskyňa", "Kaštieľ",
+             "Lyžiarske stredisko", "Vodná plocha", "Kláštor", "Pevnosť", "Palác"}
 
 NONALNUM = re.compile(r"[^0-9a-z]+")
 
@@ -106,6 +149,47 @@ def poi_category(tags):
             return c
     if "shop" in tags:
         return "Obchod"
+    # ďalšie druhy miest (poradie: od konkrétnych k všeobecným)
+    if a in POI_AMENITY_MORE:
+        return POI_AMENITY_MORE[a]
+    if t in POI_TOURISM_MORE:
+        return POI_TOURISM_MORE[t]
+    if t == "information" and tags.get("information") == "guidepost":
+        return "Rázcestie"
+    r = tags.get("railway")
+    if r in POI_RAILWAY_MORE:
+        return POI_RAILWAY_MORE[r]
+    hw = tags.get("highway")
+    if hw == "bus_stop" or (tags.get("public_transport") == "platform" and tags.get("bus") == "yes"):
+        return "Zastávka"
+    if hw == "motorway_junction":
+        return "Diaľničný zjazd"
+    h = tags.get("historic")
+    if h in POI_HISTORIC:
+        return POI_HISTORIC[h]
+    n = tags.get("natural")
+    if n in POI_NATURAL:
+        return POI_NATURAL[n]
+    if tags.get("waterway") == "waterfall":
+        return "Vodopád"
+    if "healthcare" in tags:
+        return "Zdravotníctvo"
+    if "office" in tags:
+        return "Úrad" if tags.get("office") in ("government", "administrative") else "Kancelária"
+    if "craft" in tags:
+        return "Služby"
+    m = tags.get("man_made")
+    if m in POI_MAN_MADE:
+        return POI_MAN_MADE[m]
+    lu = tags.get("landuse")
+    if lu in POI_LANDUSE:
+        return POI_LANDUSE[lu]
+    if tags.get("boundary") == "protected_area" or tags.get("leisure") == "nature_reserve":
+        return "Chránené územie"
+    if tags.get("aerialway") in ("station",):
+        return "Lanovka"
+    if tags.get("building") not in (None, "no") and len(tags) > 1:
+        return "Budova"
     return None
 
 
@@ -193,7 +277,8 @@ def main():
     # Pass 2: everything else.
     keys = osmium.filter.KeyFilter("highway", "addr:housenumber", "addr:streetnumber", "addr:conscriptionnumber",
                                    "amenity", "shop", "tourism", "leisure", "railway", "aeroway", "historic",
-                                   "natural", "craft", "barrier")
+                                   "natural", "craft", "barrier", "office", "healthcare", "man_made", "landuse",
+                                   "public_transport", "boundary", "aerialway", "building", "place", "waterway")
     for f in files:
         print("objects", f, flush=True)
         fp = osmium.FileProcessor(f, osmium.osm.NODE | osmium.osm.WAY).with_locations().with_filter(keys)
@@ -215,13 +300,20 @@ def main():
                         streets_raw.append((tags["name"], m[0], m[1]))
                 if not any(k in tags for k in ("addr:housenumber", "addr:streetnumber", "addr:conscriptionnumber",
                                                "amenity", "shop", "tourism", "leisure", "railway", "aeroway",
-                                               "historic", "craft")):
+                                               "historic", "craft", "natural", "office", "healthcare", "man_made",
+                                               "landuse", "boundary", "aerialway", "building", "place"))                         and tags.get("waterway") != "waterfall":
                     continue
                 c = centroid(o)
                 if not c:
                     continue
                 lat, lon = c
             add_addr(tags, lat, lon)
+            pk = tags.get("place")
+            if o.is_way() and pk in PLACE_RANK and tags.get("name"):
+                places.setdefault((norm(tags["name"]), pk, round(lat, 2), round(lon, 2)), (tags["name"], pk, lat, lon, 0))
+                continue
+            if o.is_node() and pk:
+                continue
             cat = poi_category(tags)
             if cat:
                 name = tags.get("name") or tags.get("brand")
@@ -245,6 +337,8 @@ def main():
             tags = o.tags
             cat = poi_category(tags)
             name = tags.get("name") or tags.get("brand")
+            if tags.get("place") in PLACE_RANK:
+                cat = None
             has_addr = "addr:housenumber" in tags or "addr:conscriptionnumber" in tags
             if not (cat and name) and not has_addr:
                 continue
@@ -362,8 +456,16 @@ def main():
         nid += 1
         rows.append((nid, kind, name, city, cat, e6(lat), e6(lon), rank))
 
+    major = Grid()
     for (name, kind, lat, lon, pop) in places.values():
-        emit(KIND_PLACE, name, None, kind, lat, lon, PLACE_RANK[kind] + min(pop // 20000, 50))
+        if kind in MAJOR_PLACES:
+            major.add(lat, lon, name, kind)
+    for (name, kind, lat, lon, pop) in places.values():
+        city = None
+        if kind not in MAJOR_PLACES:
+            c = major.nearest(lat, lon)
+            city = c if c and norm(c) != norm(name) else None
+        emit(KIND_PLACE, name, city, kind, lat, lon, PLACE_RANK[kind] + min(pop // 20000, 50))
 
     # Streets: one entry per (name, city).
     seen = {}
@@ -387,7 +489,8 @@ def main():
             continue
         pseen.add(k)
         # významné ciele (nákupné centrum, nemocnica, letisko…) pred rovnomennou kaviarňou či obchodom
-        emit(KIND_POI, name, grid.nearest(lat, lon) or "", cat, lat, lon, 35 if cat in MAJOR_POI else 20)
+        emit(KIND_POI, name, grid.nearest(lat, lon) or "", cat, lat, lon,
+             35 if cat in MAJOR_POI else 28 if cat in LANDMARK_POI else 12 if cat in MINOR_POI else 20)
 
     db.executemany("INSERT INTO entry VALUES (?,?,?,?,?,?,?,?)", rows)
     db.executemany("INSERT INTO entry_fts(docid, text) VALUES (?,?)",
