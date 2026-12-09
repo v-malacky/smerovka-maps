@@ -131,6 +131,95 @@ class Grid:
         return best
 
 
+# Vybavenie služieb na trase (pumpa, odpočívadlo, nabíjačka, parkovisko) – kódy pre appku (poi_amenity.f).
+# Samostatné objekty v okolí (WC, reštaurácia, ihrisko…):
+FACILITY_AMENITY = {"restaurant": "restaurant", "fast_food": "fast_food", "cafe": "cafe", "atm": "atm",
+                    "car_wash": "car_wash", "shower": "shower", "drinking_water": "water", "charging_station": "ev",
+                    "compressed_air": "air", "vacuum_cleaner": "vacuum"}
+SERVICE_CATS = {"Čerpacia stanica": 80, "Nabíjacia stanica": 50, "Odpočívadlo": 250}
+
+
+def facility_of(tags):
+    """Samostatný objekt vybavenia (WC, reštaurácia, ihrisko…) → zoznam kódov, inak None."""
+    a = tags.get("amenity")
+    if a == "toilets":
+        return toilet_codes((tags.get("fee") or "").lower(), tags.get("wheelchair"))
+    if a in FACILITY_AMENITY:
+        return [FACILITY_AMENITY[a]]
+    lz = tags.get("leisure")
+    if lz == "playground":
+        return ["playground"]
+    if lz == "picnic_table" or tags.get("tourism") == "picnic_site":
+        return ["picnic"]
+    if tags.get("tourism") in ("hotel", "motel"):
+        return ["hotel"]
+    if tags.get("shop") in ("convenience", "kiosk", "supermarket"):
+        return ["shop"]
+    return None
+
+
+def toilet_codes(fee, wheelchair):
+    out = ["wc"]
+    if fee in ("no", "free"):
+        out.append("wc_free")
+    elif fee and fee not in ("unknown",):
+        out.append("wc_paid")
+    if wheelchair == "yes":
+        out.append("wc_wheelchair")
+    return out
+
+
+def own_facilities(tags):
+    """Vybavenie zapísané priamo na pumpe / odpočívadle (toilets=yes, compressed_air=yes, fuel:lpg=yes…)."""
+    out = []
+    if (tags.get("toilets") or "").lower() in ("yes", "customers", "public", "permissive"):
+        out += toilet_codes((tags.get("toilets:fee") or "").lower(), tags.get("toilets:wheelchair"))
+    yes = lambda k: (tags.get(k) or "").lower() in ("yes", "customers")
+    if tags.get("shop") in ("convenience", "kiosk", "yes", "gas"):
+        out.append("shop")
+    for k, code in (("compressed_air", "air"), ("car_wash", "car_wash"), ("atm", "atm"), ("shower", "shower"),
+                    ("fuel:adblue", "adblue"), ("fuel:lpg", "lpg"), ("fuel:cng", "cng"), ("fast_food", "fast_food"),
+                    ("cafe", "cafe"), ("restaurant", "restaurant"), ("vacuum_cleaner", "vacuum"),
+                    ("drinking_water", "water"), ("playground", "playground")):
+        if yes(k):
+            out.append(code)
+    if yes("fuel:HGV_diesel") or yes("hgv"):
+        out.append("hgv")
+    if (tags.get("opening_hours") or "").strip() == "24/7":
+        out.append("24h")
+    return out
+
+
+def join_facilities(services, facilities):
+    """Každej službe priradí vybavenie v okruhu (pumpa 80 m, odpočívadlo 250 m…) → [(lat_e6, lon_e6, cat, "wc,wc_free,…")]."""
+    cells = {}
+    for lat, lon, codes in facilities:
+        cells.setdefault((int(lat * 200), int(lon * 200)), []).append((lat, lon, codes))
+    out = []
+    for lat, lon, cat, own in services:
+        r = SERVICE_CATS[cat]
+        codes = list(own)
+        ci, cj = int(lat * 200), int(lon * 200)
+        coslat = math.cos(math.radians(lat))
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for flat, flon, fc in cells.get((ci + di, cj + dj), ()):
+                    d = math.hypot((flat - lat) * 111_000, (flon - lon) * 111_000 * coslat)
+                    if d <= r:
+                        codes += fc
+        if not codes:
+            continue
+        seen = []
+        for c in codes:
+            if c not in seen:
+                seen.append(c)
+        # WC zadarmo aj platené (viac WC v areáli) – nevieme, radšej bez údaja o poplatku
+        if "wc_free" in seen and "wc_paid" in seen:
+            seen = [c for c in seen if c not in ("wc_free", "wc_paid")]
+        out.append((e6(lat), e6(lon), cat, ",".join(seen)))
+    return out
+
+
 def poi_category(tags):
     # hrady a zámky bývajú zároveň tourism=attraction – kategória "Hrad" je pre vyhľadávanie dôležitejšia
     if tags.get("historic") == "castle":
@@ -230,6 +319,8 @@ def main():
     addrs = set()     # (street_norm, num, lat_e6, lon_e6)
     cameras = []
     extras = []
+    services = []     # (lat, lon, cat, [vlastné vybavenie]) – pumpy, odpočívadlá, nabíjačky, parkoviská
+    facilities = []   # (lat, lon, [kódy]) – WC, reštaurácie, ihriská… (aj bez názvu)
 
     # Pass 1: places (needed for street -> city assignment).
     for f in files:
@@ -301,7 +392,7 @@ def main():
                 if not any(k in tags for k in ("addr:housenumber", "addr:streetnumber", "addr:conscriptionnumber",
                                                "amenity", "shop", "tourism", "leisure", "railway", "aeroway",
                                                "historic", "craft", "natural", "office", "healthcare", "man_made",
-                                               "landuse", "boundary", "aerialway", "building", "place"))                         and tags.get("waterway") != "waterfall":
+                                               "landuse", "boundary", "aerialway", "building", "place"))                         and tags.get("waterway") != "waterfall" and hw not in ("rest_area", "services"):
                     continue
                 c = centroid(o)
                 if not c:
@@ -314,9 +405,17 @@ def main():
                 continue
             if o.is_node() and pk:
                 continue
+            fac = facility_of(tags)
+            if fac:
+                facilities.append((lat, lon, fac))
             cat = poi_category(tags)
+            if cat in SERVICE_CATS:
+                services.append((lat, lon, cat, own_facilities(tags)))
             if cat:
                 name = tags.get("name") or tags.get("brand")
+                # odpočívadlá na diaľnici bývajú bez názvu – aj tak ich chceme na trase (služby, WC…)
+                if not name and cat == "Odpočívadlo":
+                    name = "Odpočívadlo"
                 if name:
                     pois.append((name, cat, lat, lon))
                 # doplnkové info pre navigáciu: značka čerpačky, poplatok za parkovanie
@@ -446,6 +545,7 @@ def main():
         CREATE TABLE camera(lat INT, lon INT, maxspeed INT, direction TEXT);
         CREATE TABLE sign(lat INT, lon INT, kind INT, bearing INT);
         CREATE TABLE poi_extra(lat INT, lon INT, cat TEXT, brand TEXT, fee TEXT);
+        CREATE TABLE poi_amenity(lat INT, lon INT, cat TEXT, f TEXT);
         CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
     """)
     rows = []
@@ -499,6 +599,10 @@ def main():
     db.executemany("INSERT INTO camera VALUES (?,?,?,?)", cameras)
     db.executemany("INSERT INTO sign VALUES (?,?,?,?)", signs)
     db.executemany("INSERT INTO poi_extra VALUES (?,?,?,?,?)", extras)
+    amen = join_facilities(services, facilities)
+    db.executemany("INSERT INTO poi_amenity VALUES (?,?,?,?)", amen)
+    db.execute("CREATE INDEX poi_amenity_lat ON poi_amenity(lat)")
+    print(f"poi_amenity={len(amen)} (služby={len(services)}, vybavenie={len(facilities)})", flush=True)
     db.execute("INSERT INTO entry_fts(entry_fts) VALUES ('optimize')")
     db.execute("INSERT INTO meta VALUES ('version', '1')")
     db.commit()
