@@ -35,6 +35,7 @@ POI_AMENITY = {
     "car_wash": "Autoumyváreň", "car_rental": "Požičovňa áut", "kindergarten": "Škôlka",
     "doctors": "Lekár", "dentist": "Zubár", "veterinary": "Veterinár", "place_of_worship": "Kostol",
     "marketplace": "Trhovisko", "library": "Knižnica", "bus_station": "Autobusová stanica",
+    "toilets": "WC", "drinking_water": "Pitná voda",
 }
 POI_TOURISM = {
     "hotel": "Hotel", "motel": "Motel", "guest_house": "Penzión", "hostel": "Hostel", "apartment": "Apartmán",
@@ -81,12 +82,15 @@ LANDMARK_POI = {"Vrchol", "Vodopád", "Dolina", "Sedlo", "Vyhliadka", "Chata", "
 # menej dôležité (veľa podobných – rázcestia, zastávky, pamätníky…) – nižšie vo výsledkoch
 MINOR_POI = {"Rázcestie", "Zastávka", "Požičovňa bicyklov", "Zastávka električky", "Pamätník", "Budova", "Prístrešok", "Výdajný box",
              "Umelecké dielo", "Pamätný strom", "Skala", "Prameň", "Studňa", "Štôlňa", "Ihrisko", "Lokalita",
-             "Les", "Mokraď", "Vinica", "Areál", "Kancelária", "Služby", "Táborisko", "Dom smútku"}
+             "Les", "Mokraď", "Vinica", "Areál", "Kancelária", "Služby", "Táborisko", "Dom smútku", "WC", "Pitná voda"}
+# bez mena v OSM, ale pri trase užitočné – dostanú meno podľa druhu
+UNNAMED_OK = {"Odpočívadlo": "Odpočívadlo", "WC": "WC", "Pitná voda": "Pitná voda"}
 POI_OTHER = {
     ("railway", "station"): "Železničná stanica", ("aeroway", "aerodrome"): "Letisko",
     ("historic", "castle"): "Hrad", ("historic", "ruins"): "Zrúcanina", ("natural", "peak"): "Vrchol",
     ("highway", "rest_area"): "Odpočívadlo", ("highway", "services"): "Odpočívadlo", ("shop", "car_repair"): "Autoservis",
     ("craft", "car_repair"): "Autoservis", ("shop", "mall"): "Nákupné centrum", ("shop", "supermarket"): "Supermarket",
+    ("shop", "tyres"): "Pneuservis", ("shop", "pet"): "Chovateľské potreby",
     ("amenity", "border_control"): "Hraničný priechod", ("barrier", "border_control"): "Hraničný priechod",
 }
 
@@ -414,8 +418,8 @@ def main():
             if cat:
                 name = tags.get("name") or tags.get("brand")
                 # odpočívadlá na diaľnici bývajú bez názvu – aj tak ich chceme na trase (služby, WC…)
-                if not name and cat == "Odpočívadlo":
-                    name = "Odpočívadlo"
+                if not name and cat in UNNAMED_OK:
+                    name = UNNAMED_OK[cat]
                 if name:
                     pois.append((name, cat, lat, lon))
                 # doplnkové info pre navigáciu: značka čerpačky, poplatok za parkovanie
